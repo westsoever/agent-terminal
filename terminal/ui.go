@@ -115,6 +115,7 @@ type model struct {
 	files      *fileHistory        // the FL view: the last files the agents mentioned
 	openLinks  []string            // the links o numbered on screen; 1-9 opens one (D72)
 	find       findState           // the FIND view: the search on the screen
+	lol        lolState            // the LOL view: the lists of lists (lol.go)
 	asked      map[string]askSeen  // sid -> when its menu first showed: a busy agent's wait starts there
 	ticks      int
 }
@@ -829,6 +830,9 @@ func (m model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.mode == mTyping {
 		return m.typingKey(k)
 	}
+	if m.view == vLol && m.lol.editing {
+		return m.lolEditKey(k)
+	}
 	if ks == "ctrl+c" {
 		if m.mode != mKeys { // ctrl+c leaves the command line or file choice; only in key mode does it quit
 			m.mode, m.buf = mKeys, ""
@@ -908,6 +912,11 @@ func (m model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	// key mode
 	K := m.cfg.Keys
+	if m.view == vLol {
+		if done, cmd := m.lolKey(k); done {
+			return m, cmd
+		}
+	}
 	if m.leader { // space waits for its second key with no time limit; esc, or a key that is bound to nothing, ends it
 		m.leader = false
 		m.status = ""
@@ -1666,6 +1675,8 @@ func (m model) command(code string) (tea.Model, tea.Cmd) {
 		return m.themeCommand(arg)
 	case c == "FIND":
 		return m.findCommand(code)
+	case c == "LOL":
+		m.lolCommand()
 	case c == "HELP" || c == "?":
 		m.view, m.helpOff = vHelp, 0
 	case c == "CL" || c == "CHANGELOG":

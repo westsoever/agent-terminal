@@ -47,6 +47,8 @@ func (m model) View() string {
 		body = m.paperclipView(bodyH)
 	case vFind:
 		body = m.findView(bodyH)
+	case vLol:
+		body = m.lolView(bodyH)
 	case vTheme:
 		body = m.themeView(bodyH)
 	case vHelp, vChangelog:
@@ -228,6 +230,9 @@ func (m model) commandLine() string {
 		}
 		if m.view == vTheme {
 			code = "THEME"
+		}
+		if m.view == vLol {
+			code = "LOL"
 		}
 		if m.view == vChangelog {
 			code = "CL"
@@ -1381,6 +1386,9 @@ func (m model) helpLines() []string {
 		row2("ALL group", "one message to a group of agents: waiting (INPUT and WAITING), input, idle or working\nagents with a menu on screen are left out"),
 		row2("A3 or name", "select agent 3, or the first agent whose name starts so"),
 		row2("CL", "the changelog: what changed, newest first, from DECISIONS.md (also CHANGELOG)"),
+		row2("LOL", "the lists of lists the /lol skill wrote (listed in ~/.agent/lol.txt)\n"+
+			K.Reply+" opens a list · "+K.Reply+" on an item cycles [ ] [/] [x] · enter saves to the file · esc back\n"+
+			K.Open+" edits the whole file here: ctrl+s saves, esc saves and closes · p prints the list to ~/Downloads as a PDF"),
 		row2("HELP", "this page"),
 		row2("QUIT", "stop agterm (ctrl+c also stops it)"),
 		"",
