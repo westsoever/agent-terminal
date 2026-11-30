@@ -2,6 +2,14 @@
 
 Newest first. PLAN.md holds D1-D9 and the v3 scope note; later decisions are recorded here and folded into PLAN.md once the Phase 1 build finishes (the build agent is editing PLAN.md now).
 
+## D86 (2026-11-30): LOL, the lists of lists in agterm
+
+**Asked (owner):** "/LOL should lead to an overview, that shows all listsoflists that have been created with the /lol skill. Within that overview, I should be able to select each list with k, and then cycle through the items and with k cycle through [] uncompleted / [x] completed, which after confirming - saves the updates to the .md that it is referencing. With o, i should be able to write directly in the file (within the terminal view)." Then: "Update the /lol skill accordingly, that any new listsoflists.md file shows up in the agent-terminal correctly" and "p should print the page as a .pdf and save it in my ~/Downloads".
+
+**Built:** `/LOL` (terminal/lol.go). The /lol skill registers every listsoflists.md it writes in `~/.agent/lol.txt`, one absolute path per line; each `## goal` in those files is one list in the overview, with its done/total count. k opens a list; k on an item cycles its box through the skill's three states `[ ]` → `[/]` → `[x]`; enter writes the boxes to the file; esc goes back (with unsaved boxes the first esc warns, the second drops them). o edits the whole file in a textarea inside agterm (ctrl+s saves, esc saves and closes). p prints the selected list to `~/Downloads/lol-<title>.pdf` with macOS's own `cupsfilter` (plain monospace text, no new dependency).
+
+**Why:** a save first re-reads the file and refuses when it changed since it was opened, so a session updating the list at the same time is never overwritten. A registry instead of a disk scan: lists live in any repo, and scanning every folder on each open is slow.
+
 ## D85 (2026-11-25): MQ (morq) replaces RC
 
 **Asked (owner):** "Instead of the RC recaps, it says MQ morq. There, morq will showcase all the work its proposer has come up with and a reporting scheme on what has been executed. The proposer should always work and come up with new things (every 30 minutes), but also start with /MO start. Seeing a proposal I should be able to hit a button and directly start executing the proposal flow even when I'm over 50% weekly usage."
