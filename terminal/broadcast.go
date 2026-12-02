@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,6 +50,32 @@ func transmit(a Agent, text string, keys []string) string {
 	}
 	return sendText(a.TTY, text)
 }
+
+// sendDigit presses digit n to pick option want of the menu the owner saw (seen), but only while that menu is
+// still there: a stale digit can approve the wrong prompt. Terminal.app reads its screen (send.js press), a
+// background session its attach output; Ghostty can't be read back, so its transcript must still show the
+// same question with want at n, and the result is unconfirmed.
+func sendDigit(a Agent, n int, want string, seen Last) string {
+	k := strconv.Itoa(n)
+	switch {
+	case a.Bg:
+		return bgSteps(a.Job, bgStep{expect: want}, bgKey(k))
+	case a.Ghostty:
+		now := readLastFn(a.Transcript, a.Cwd)
+		if !now.Menu || now.Question != seen.Question || now.AskID != seen.AskID || len(now.Options) < n || now.Options[n-1] != want {
+			return "error: " + a.Name + " moved on, look again"
+		}
+		return sendKeysFn(a.TTY, k)
+	}
+	return sendKeysFn(a.TTY, "want:"+k+":"+want, k)
+}
+
+// sendDigitFn, readLastFn and sendKeysFn are sendDigit, readLast and sendKeys; tests replace them.
+var (
+	sendDigitFn = sendDigit
+	readLastFn  = readLast
+	sendKeysFn  = sendKeys
+)
 
 // recipients: the agents of a group that /ALL writes to. An agent that shows a menu is left out (a message typed
 // into a menu is no message), and so is one that agterm can't type into.
