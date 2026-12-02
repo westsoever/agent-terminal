@@ -516,6 +516,21 @@ func (m *model) deliver(what string, keys []string) tea.Cmd {
 
 // deliverAs is deliver with a name for the status line and the window rule ("" names it after what is sent).
 func (m *model) deliverAs(label, what string, keys []string) tea.Cmd {
+	if label == "" {
+		label = what
+		if keys != nil {
+			label = "key " + strings.Join(keys, " ")
+		}
+	}
+	echo := ""
+	if keys == nil {
+		echo = what // it shows in the conversation now, not once the transcript has it (D79)
+	}
+	return m.deliverWith(label, echo, func(ag Agent) string { return transmitFn(ag, what, keys) })
+}
+
+// deliverWith sends to the selected agent through send, which runs outside Update; echo ("" none) shows at once.
+func (m *model) deliverWith(label, echo string, send func(Agent) string) tea.Cmd {
 	a := m.sel()
 	if a == nil {
 		m.setErr("no agent selected")
@@ -527,18 +542,12 @@ func (m *model) deliverAs(label, what string, keys []string) tea.Cmd {
 	}
 	ag := *a
 	sid, name := a.SID, a.Name
-	if label == "" {
-		label = what
-		if keys != nil {
-			label = "key " + strings.Join(keys, " ")
-		}
-	}
 	m.setStatus("sending to " + name + "…")
-	if keys == nil {
-		m.addEcho(sid, what) // it shows in the conversation now, not once the transcript has it (D79)
+	if echo != "" {
+		m.addEcho(sid, echo)
 	}
 	return func() tea.Msg {
-		return sentMsg{sid, name, label, transmitFn(ag, what, keys)}
+		return sentMsg{sid, name, label, send(ag)}
 	}
 }
 
@@ -553,7 +562,8 @@ func (m *model) answer(n int) tea.Cmd {
 			return nil
 		}
 		m.pressMenu(a, strconv.Itoa(n))
-		return m.deliver("", []string{strconv.Itoa(n)})
+		want, seen := p.Options[n-1], m.last(a)
+		return m.deliverWith("key "+strconv.Itoa(n), "", func(ag Agent) string { return sendDigitFn(ag, n, want, seen) })
 	}
 	l := m.last(a)
 	if n > len(l.Options) || len(l.Options) == 0 {
@@ -561,7 +571,8 @@ func (m *model) answer(n int) tea.Cmd {
 		return nil
 	}
 	if l.Menu {
-		return m.deliver("", []string{strconv.Itoa(n)})
+		want := l.Options[n-1]
+		return m.deliverWith("key "+strconv.Itoa(n), "", func(ag Agent) string { return sendDigitFn(ag, n, want, l) })
 	}
 	return m.deliver(strconv.Itoa(n), nil)
 }
@@ -785,6 +796,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		kept := m.echoSent(msg.sid, msg.what, msg.res == "ok")
 		if msg.res == "ok" {
 			m.setStatus("sent " + msg.what + " → " + msg.name)
+			if a := m.agentBySID(msg.sid); a != nil && a.Ghostty {
+				m.setStatus("sent, unconfirmed (Ghostty can't be read back) " + msg.what + " → " + msg.name)
+			}
 			if msg.what == "interrupt" { // no "is on it" after it: busy now is the turn that stops
 				m.setStatus("stopped " + msg.name + "'s turn (esc) · a queued message runs now")
 			} else {
@@ -1045,10 +1059,10 @@ func (m model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, func() tea.Msg { return sentMsg{"", name, "bring here", bringHere(sid, tty)} }
 	case ks == K.Goto:
 		if a := m.sel(); a != nil && a.TTY != "" {
-			tty := a.TTY
+			tty, name := a.TTY, a.Name // copied: the closure runs while refresh rewrites m.agents
 			return m, func() tea.Msg {
-				res := raiseTab(tty)
-				return sentMsg{"", a.Name, "go to window", res}
+				res := raiseTabFn(tty)
+				return sentMsg{"", name, "go to window", res}
 			}
 		}
 		m.setErr("no Terminal window for this agent")
@@ -1228,6 +1242,11 @@ func (m model) typingKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.ed.close() // the text stays the agent's draft until the helpers run and it goes out
 				m.mode = mKeys
 				return m, m.startHelpers(a, names, text)
+			}
+			// the agent it was written to is gone: never let it fall to whichever agent is selected now
+			if target != "" && m.remote.index(target) < 0 && m.agentBySID(target) == nil {
+				m.setErr("the agent this reply is for is gone: nothing sent, your text stays in the box")
+				return m, nil
 			}
 		}
 		m.ed.sent()

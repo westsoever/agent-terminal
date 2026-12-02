@@ -44,6 +44,7 @@ var bgKeys = map[string]string{
 type bgStep struct {
 	key, text string
 	pause     bool
+	expect    string // check, press nothing: the attached screen must show this text, or no key goes out
 }
 
 func bgKey(k string) bgStep  { return bgStep{key: k} }
@@ -65,6 +66,9 @@ func bgSend(job, text string, keys []string) string {
 	}
 	return bgSteps(job, steps...)
 }
+
+// bgReadyWait: how long an attach may take to draw before a send gives up; tests shorten it.
+var bgReadyWait = 8 * time.Second
 
 // bgSteps attaches to the background session job in a pty of its own, does the steps and closes the attach again.
 func bgSteps(job string, steps ...bgStep) string {
@@ -104,7 +108,7 @@ func bgSteps(job string, steps ...bgStep) string {
 		}
 	}
 	// ready: it drew the session and then went quiet for a moment (at most 8 s)
-	deadline := time.Now().Add(8 * time.Second)
+	deadline := time.Now().Add(bgReadyWait)
 	for {
 		select {
 		case <-exited:
@@ -117,14 +121,26 @@ func bgSteps(job string, steps ...bgStep) string {
 		mu.Lock()
 		ready := out.Len() > 0 && time.Since(lastRead) > 400*time.Millisecond
 		mu.Unlock()
-		if ready || time.Now().After(deadline) {
+		if ready {
 			break
+		}
+		if time.Now().After(deadline) {
+			stop()
+			return "error: claude attach drew nothing within " + bgReadyWait.String() + ", nothing sent"
 		}
 	}
 	for _, st := range steps {
 		switch {
 		case st.pause:
 			time.Sleep(350 * time.Millisecond)
+		case st.expect != "":
+			mu.Lock()
+			scr := escRe.ReplaceAllString(out.String(), "")
+			mu.Unlock()
+			if !screenHas(scr, st.expect) {
+				stop()
+				return "error: the menu on screen changed (no \"" + st.expect + "\"), no key sent"
+			}
 		case st.text != "":
 			_, _ = f.Write([]byte("\x1b[200~" + st.text + "\x1b[201~"))
 			time.Sleep(300 * time.Millisecond)
@@ -140,6 +156,11 @@ func bgSteps(job string, steps ...bgStep) string {
 	time.Sleep(800 * time.Millisecond)
 	stop()
 	return "ok"
+}
+
+// screenHas: the text is on the screen, spaces left out (cursor moves replace some of them in raw output).
+func screenHas(screen, text string) bool {
+	return strings.Contains(strings.ReplaceAll(screen, " ", ""), strings.ReplaceAll(text, " ", ""))
 }
 
 var escRe = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
