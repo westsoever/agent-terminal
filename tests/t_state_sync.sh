@@ -37,7 +37,7 @@ assert_file "sync: A got B's init session" "$A/sessions/s-b/NEXT.md"
 nlines() { grep -c $'\tdry-run\t.*State sync of' "$1/notify.log" 2>/dev/null || true; }
 
 # the same file changed on both: merge aborted, nothing forced, A keeps its version, one banner
-echo "from A" >"$A/sessions/s-a/STATE.md"; echo "from B" >"$B/sessions/s-a/STATE.md"
+echo "from A" >"$A/sessions/s-a/STATE.md"; echo "from B" >"$B/sessions/s-a/STATE.md"; echo mine >"$A/sessions/s-a/a-only.md"
 on "$B" sync
 on "$A" sync; rc=$?
 assert_eq "conflict: sync reports failure" "1" "$rc"
@@ -47,6 +47,8 @@ assert_eq "conflict: remote keeps B's version" "from B" "$(git --git-dir="$REMOT
 assert_no_file "conflict: no merge left open" "$A/.git/MERGE_HEAD"
 assert_eq "conflict: A stays on its branch" "main" "$(git -C "$A" symbolic-ref --short HEAD)"
 assert_eq "conflict: ignored local files survive" "hunter2" "$(cat "$A/secret/key")"
+assert_file "conflict: A-only session file survives the abort" "$A/sessions/s-a/a-only.md"
+assert_file "conflict: the meta lock file survives the abort" "$A/sessions/s-a/.meta.flock"
 on "$A" sync
 assert_eq "conflict: reported once, not on every sync" "1" "$(nlines "$A")"
 git -C "$A" merge -q -X theirs --no-edit origin/main   # the human resolves it
@@ -68,6 +70,7 @@ printf 'started=1\nstate=ended\nupdated=30\ntok_offset=7\n' >"$B/sessions/s-a/me
 on "$B" sync; on "$A" sync; rc=$?
 assert_eq "meta: sync succeeds" "0" "$rc"
 m=$(cat "$A/sessions/s-a/meta")
+assert_contains "meta: the merge rule reached the remote" "$(git --git-dir="$REMOTE" show main:.gitattributes)" "merge=agentmeta"
 assert_contains "meta: newer side's state" "$m" "state=ended"
 assert_contains "meta: newer side's updated" "$m" "updated=30"
 assert_contains "meta: key only on A kept" "$m" "spoken_for=20"

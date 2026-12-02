@@ -24,11 +24,13 @@ Newest first. PLAN.md holds D1-D9 and the v3 scope note; later decisions are rec
 
 **Asked (owner):** "Make sure that we have the session hooks in place, so that the ~/.agent & ~/.agents always get fetched and commit automatically so that i have the same skills & states on both my machines".
 
-**Built:** `bin/state-sync.sh`. On SessionStart, on SessionEnd and on Stop (at most every 10 minutes), it commits what each repo's `.gitignore` lets in, rebases onto origin and pushes, in the background. It covers `~/.agent` (private repo westsoever/agent-state) and `~/.agents` (westsoever/agents); after `~/.agents` moves, it runs that repo's `install.sh` so new skills get linked. One sync per repo at a time (`lockf`).
+**Built:** `bin/state-sync.sh`. On SessionStart, on SessionEnd and on Stop (at most every 10 minutes), it commits what each repo's `.gitignore` lets in, merges origin into it and pushes, in the background (a rebase until 2026-12-02). It covers `~/.agent` (private repo westsoever/agent-state) and `~/.agents` (westsoever/agents); after `~/.agents` moves, it runs that repo's `install.sh` so new skills get linked. One sync per repo at a time (`lockf`).
 
 **Only `sessions/` syncs from `~/.agent`:** its `.gitignore` is a whitelist. `secret/`, `tokens/`, `terminal/keys.toml`, `events.jsonl`, logs, locks and the watcher's state stay on the machine; they hold secrets or are rewritten by each machine every minute.
 
-**Never forced:** a rebase that conflicts is aborted and logged in `~/.agent/state-sync.log`; nothing is pushed until a human resolves it. Session folders are named by session id, so two Macs don't write the same file; `~/.agents` can conflict when both edit one skill.
+**Never forced:** a merge that conflicts is aborted, logged in `~/.agent/state-sync.log` and reported once (`notify.sh sync`) until a sync succeeds again; nothing is pushed until a human resolves it. Session folders are named by session id, but both Macs do write the same `sessions/*/meta` (one Mac's menubar marks the other's sessions spoken for), so meta merges key by key: every key is kept, and a key both sides have takes the value of the side with the higher `updated=` (merge driver `state-sync.sh _metamerge`, set up by each sync; `.gitattributes` in the state repo). Meta that is not `key=value` stays a conflict. `~/.agents` can conflict when both edit one skill.
+
+**2026-12-02:** a rebase of 104 local commits stuck on such a meta conflict on 2026-12-01; its abort failed because live hooks had recreated files under the rebased tree, and every sync after it logged "detached HEAD, skipped" without telling anyone. Hence the merge, the check for a rebase or merge in progress before the branch check, and the report.
 
 **Second Mac:** pull this repo, run `./install.sh`, then `bin/state-sync.sh init https://github.com/westsoever/agent-state.git` once. `init` keeps local files and adds them to the shared history.
 

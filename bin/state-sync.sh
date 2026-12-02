@@ -100,7 +100,9 @@ sync_one() { # repo; caller holds the repo lock
     # a merge, not a rebase: the tree never leaves the branch, so live hooks cannot recreate files under it
     if ! git -C "$repo" merge -q --no-edit "origin/$br" >/dev/null 2>&1; then
       if [ ! -f "$repo/.git/MERGE_HEAD" ]; then # refused before it began (a hook wrote a file meanwhile): next sync retries
-        log "$repo: merge with origin/$br refused, retry next sync"; return 1
+        local n; n=$(( $(cat "$repo/.git/state-sync.refused" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$repo/.git/state-sync.refused"
+        if [ "$n" -ge 3 ]; then alert "$repo" "merge with origin/$br refused $n times in a row, see $LOG"; else log "$repo: merge with origin/$br refused, retry next sync"; fi
+        return 1
       fi
       git -C "$repo" merge --abort >/dev/null 2>&1 || true
       [ -f "$repo/.git/MERGE_HEAD" ] && { alert "$repo" "merge with origin/$br conflicts and could not be aborted, resolve by hand"; return 1; }
@@ -114,7 +116,7 @@ sync_one() { # repo; caller holds the repo lock
   if [ "$before" != "$(git -C "$repo" rev-parse HEAD 2>/dev/null || true)" ] && [ -x "$repo/install.sh" ] && [ "$repo" = "$HOME/.agents" ]; then
     "$repo/install.sh" >/dev/null 2>&1 || log "$repo: install.sh failed"
   fi
-  rm -f "$repo/.git/state-sync.alerted"
+  rm -f "$repo/.git/state-sync.alerted" "$repo/.git/state-sync.refused"
   return 0
 }
 
