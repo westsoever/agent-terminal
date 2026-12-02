@@ -152,6 +152,48 @@ func (m *model) lolSave() {
 	m.setStatus("saved " + tildify(l.path))
 }
 
+// lolItemText: the box line i and the lines that continue it (indented deeper, not a box, a heading or empty),
+// joined into one text without the box.
+func lolItemText(lines []string, i int) string {
+	mm := lolBoxRe.FindStringSubmatch(strings.ReplaceAll(lines[i], "\t", "  "))
+	if mm == nil {
+		return ""
+	}
+	lead := len(mm[1]) - len(strings.TrimLeft(mm[1], " "))
+	parts := []string{strings.TrimSpace(mm[3][2:])}
+	for _, l := range lines[i+1:] {
+		l = strings.ReplaceAll(l, "\t", "  ")
+		if t := strings.TrimLeft(l, " "); t == "" || len(l)-len(t) <= lead || lolBoxRe.MatchString(l) {
+			break
+		}
+		parts = append(parts, strings.TrimSpace(l))
+	}
+	return unMd(mdPlain(strings.Join(parts, " ")))
+}
+
+// lolPrintText: the list as the terminal shows it, for paper: the title, then only the boxes, each subtask indented
+// one step (4 spaces) per level, long items wrapped under their text; no "- ", headings or markdown marks.
+func lolPrintText(title string, lines []string) string {
+	const width = 80
+	out := []string{title, ""}
+	for i, l := range lines {
+		mm := lolBoxRe.FindStringSubmatch(strings.ReplaceAll(l, "\t", "  "))
+		if mm == nil {
+			continue
+		}
+		pad := strings.Repeat("    ", (len(mm[1])-len(strings.TrimLeft(mm[1], " ")))/2)
+		box := "[" + strings.ToLower(mm[2]) + "] "
+		for j, w := range wrap(lolItemText(lines, i), max(20, width-len(pad)-len(box))) {
+			if j == 0 {
+				out = append(out, pad+box+w)
+			} else {
+				out = append(out, pad+"    "+w)
+			}
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 var lolSlugRe = regexp.MustCompile(`[^a-zA-Z0-9]+`)
 
 // lolPDF prints one list to ~/Downloads/<title>.pdf with macOS's own cupsfilter (plain text, monospace).
@@ -224,7 +266,7 @@ func (m *model) lolKey(k tea.KeyMsg) (bool, tea.Cmd) {
 			lines = strings.Split(string(b), "\n")
 		}
 		l := m.lol.lists[i]
-		if out, err := lolPDF(l.title, strings.Join(lines[min(l.start, len(lines)):min(l.end, len(lines))], "\n")); err != nil {
+		if out, err := lolPDF(l.title, lolPrintText(l.title, lines[min(l.start, len(lines)):min(l.end, len(lines))])); err != nil {
 			m.setErr("pdf: " + err.Error())
 		} else {
 			m.setStatus("saved " + tildify(out))
@@ -339,7 +381,9 @@ func (m model) lolView(h int) []string {
 		if mm := lolBoxRe.FindStringSubmatch(m.lol.lines[i]); mm != nil && (mm[2] == "x" || mm[2] == "X") {
 			st = cDark
 		}
-		rows = append(rows, []seg{s(strings.TrimRight(m.lol.lines[i], " "), st)})
+		lead := m.lol.lines[i][:len(m.lol.lines[i])-len(strings.TrimLeft(m.lol.lines[i], " \t"))]
+		mm := lolBoxRe.FindStringSubmatch(m.lol.lines[i])
+		rows = append(rows, []seg{s(lead+"["+mm[2]+"] "+lolItemText(m.lol.lines, i), st)})
 	}
 	title := strings.ToUpper(l.title) + "   " + m.cfg.Keys.Reply + " cycle [ ] [/] [x] · enter save · o edit · p pdf · esc back"
 	if m.lol.dirty {

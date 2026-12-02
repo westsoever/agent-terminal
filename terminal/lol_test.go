@@ -85,6 +85,10 @@ func TestLol(t *testing.T) {
 		t.Fatalf("edit not saved:\n%s", b)
 	}
 
+	got := lolPrintText("Goal", strings.Split("## Goal\n\n### Part\n- [ ] **one** in `a.go`\n      goes on\n  - [/] two\n\t- [X] three\ntext", "\n"))
+	if want := "Goal\n\n[ ] one in a.go goes on\n    [/] two\n    [x] three"; got != want {
+		t.Errorf("print text:\n%q\nwant\n%q", got, want)
+	}
 	if lolCycle("  * [X] done") != "  * [ ] done" || lolCycle("plain") != "plain" {
 		t.Error("lolCycle")
 	}
