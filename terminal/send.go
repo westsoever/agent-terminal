@@ -66,6 +66,9 @@ func osa(args ...string) string {
 	d := 5 * time.Second
 	if len(args) > 0 && (args[0] == "text" || args[0] == "keys" || args[0] == "answer") {
 		d = 15 * time.Second
+		// one key-posting call at a time: two raise the front window in turn and a key lands in the wrong one
+		pressMu.Lock()
+		defer pressMu.Unlock()
 	}
 	out, err := runFor(d, true, "osascript", append([]string{"-l", "JavaScript", sendScript()}, args...)...)
 	if err != nil && strings.HasPrefix(err.Error(), "timeout") {
@@ -77,6 +80,9 @@ func osa(args ...string) string {
 	}
 	return s
 }
+
+// pressMu: sends that post keys (text, keys, answer) never overlap; taken before the timeout starts.
+var pressMu sync.Mutex
 
 func sendText(tty, text string) string { return osa("text", tty, text) }
 func sendKeys(tty string, keys ...string) string {

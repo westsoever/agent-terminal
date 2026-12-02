@@ -65,7 +65,24 @@ function frontIs(id) {
   return false;
 }
 
+// menuShows: the menu at the bottom of a screen has option n and its text is want (a narrow screen cuts it with …).
+// A key list that starts with "want:<n>:<text>" presses nothing unless it does (agent-terminal answer()).
+function menuShows(screen, n, want) {
+  const lines = String(screen || '').split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = lines[i].match(/^\s*(?:❯\s*)?(\d{1,2})\.\s+(.+?)\s*$/);
+    if (m && m[1] === n) return m[2] === want || (m[2].endsWith('…') && want.startsWith(m[2].slice(0, -1).trimEnd()));
+  }
+  return false;
+}
+
 function press(t, win, tab, keys) {
+  if (keys.length && keys[0].startsWith('want:')) {
+    const [n, ...rest] = keys[0].slice(5).split(':');
+    const want = rest.join(':');
+    if (!menuShows(tab.contents(), n, want)) return 'error: the menu on screen changed (option ' + n + ' is not "' + want + '"), no key sent';
+    keys = keys.slice(1);
+  }
   const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier('com.apple.Terminal');
   if (apps.count === 0) return 'error: Terminal not running';
   const pid = apps.objectAtIndex(0).processIdentifier;
