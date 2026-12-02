@@ -151,6 +151,9 @@ relink_plan=""
 plan_link() { # target link
   local target=$1 link=$2
   if [ -L "$link" ] && same_target "$link" "$target"; then return 0; fi
+  if [ -L "$link" ] && [ ! -e "$link" ]; then # a symlink that leads nowhere is nobody's working link: point it here
+    relink_plan="$relink_plan$target|$link"$'\n'; return 0
+  fi
   if [ -e "$link" ] || [ -L "$link" ]; then
     say "warning: $link exists and is not our symlink; leaving it alone"; return 0
   fi
