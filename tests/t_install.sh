@@ -454,4 +454,9 @@ out=$(kinst --yes)
 assert_contains "kaching: second run has nothing to do" "$out" "nothing to do"
 out=$(kinst --uninstall --yes)
 assert_no_file "kaching: uninstall removes the old dot's job too" "$KLA/org.kaching.menubar.plist"
+# a dangling link (its checkout moved or was deleted) is pointed at this checkout again, not warned about
+ln -s "$WORK/no-such-checkout" "$WORK/dangling-cl"
+out=$(CL_LINK=$WORK/dangling-cl inst --yes)
+assert_not_contains "dangling link: no warning" "$out" "is not our symlink"
+assert_eq "dangling link: points here again" "$KIT/bin/cl" "$(readlink "$WORK/dangling-cl")"
 exit 0
